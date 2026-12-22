@@ -1,0 +1,179 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tablero Ibiza FR</title>
+<meta name="claude:search" content="Tablero para auto que se conecta por Bluetooth a un adaptador ELM327. Muestra medidor circular de turbo, RPM, temperatura y velocidad, y una mascota que reacciona.">
+<style>
+:root{color-scheme:dark;box-sizing:border-box;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+body{margin:0;background:#000;color:#cfd3d8;font:15px system-ui,sans-serif;display:grid;justify-items:center;gap:12px;padding:14px 10px}
+canvas{width:min(92vw,62vh,460px);aspect-ratio:1;border-radius:50%;background:#000}
+#pc{display:none}
+.r{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
+button{font:inherit;color:inherit;background:none;border:1px solid #666a;border-radius:20px;padding:8px 15px}
+button[aria-pressed=true]{background:#e8e9eb;color:#111}
+input[type=color]{width:42px;height:36px;border:1px solid #666a;border-radius:20px;background:none;padding:2px}
+#st{font-size:13px;color:#8d939b;text-align:center;max-width:90vw;min-height:1.3em}
+</style>
+<canvas id="gc" width="480" height="480" aria-label="Medidor"></canvas>
+<canvas id="pc" width="480" height="480" aria-label="Mascota"></canvas>
+<div id="st">Modo demostración</div>
+<div class="r"><button id="bc">Conectar OBD</button><button id="bd" aria-pressed="true">Demo</button><button id="bv">Ver mascota</button><button id="bp">Schnauzer</button><input id="ci" type="color" value="#ebeef2" aria-label="Color"></div>
+<script>
+const PET=(()=>{
+
+const x=pc.getContext('2d');let pet=0,ev=1;
+const E=['Apagado','Ralentí','Acelerando','Turbo','Frenazo','Curva','Motor frío','Muy caliente'];
+const say=['zzz','','¡vamos!','¡fuuum!','¡uy!','wiii','brrr','¡qué calor!'];
+function poly(col,...q){x.beginPath();x.moveTo(q[0],q[1]);for(let i=2;i<q.length;i+=2)x.lineTo(q[i],q[i+1]);x.closePath();x.fillStyle=x.strokeStyle=col;x.lineJoin='round';x.lineWidth=18;x.stroke();x.fill()}
+function oval(col,cx,cy,rx,ry,r=0){x.beginPath();x.ellipse(cx,cy,rx,ry,r,0,7);x.fillStyle=col;x.fill()}
+function line(col,w,a,b,cx,cy,d,f){x.beginPath();x.moveTo(a,b);x.quadraticCurveTo(cx,cy,d,f);x.strokeStyle=col;x.lineWidth=w;x.lineCap='round';x.stroke()}
+let shown=1,open=1,rot=0,last=0,wag=0;
+const ear={a:0,v:0},beard={a:0,v:0};let fhd=0;
+function spring(o,goal,k,d,h){o.v+=((goal-o.a)*k-o.v*d)*h;o.a+=o.v*h;return o.a}
+function at(X,Y,a,f){x.save();x.translate(X,Y);x.rotate(a);x.translate(-X,-Y);f();x.restore()}
+function eyes(y,t){const ev=shown;x.save();x.translate(0,y);x.scale(1,Math.max(.08,open));x.translate(0,-y);for(const s of[-1,1]){const X=240+s*58;
+ if(ev==0||(ev==1&&t%4<.14))line('#111',8,X-18,y,X,y+12,X+18,y);
+ else if(ev==2||ev==3||ev==5)line('#111',9,X-18,y+6,X,y-20,X+18,y+6);
+ else if(ev==7)line('#111',8,X-16,y-s*7,X,y,X+16,y+s*7);
+ else{const r=ev==4?25:17;oval('#111',X,y,r,r*1.15)}}x.restore()}
+function frame(ms){const t=ms/1000,h=Math.min((ms-last)/1000,.033);last=ms;
+ if(shown!=ev){open-=h*9;if(open<=0){open=0;shown=ev}}else open=Math.min(1,open+h*6);
+ rot+=((ev==5?Math.sin(t*2.5)*.22:0)-rot)*Math.min(1,h*6);
+ wag+=h*[.6,2.5,8,13,1,6,20,1.2][ev];
+ const flop=spring(ear,[.22,0,-.08,-.14,-.2,0,.1,.2][ev]+Math.sin(wag*1.3)*(ev==2||ev==3?.12:.03)-rot*.5,120,6,h);
+ const sway=spring(beard,-rot*.6+(ev==3?Math.sin(t*14)*.09:Math.sin(t*2)*.025),60,4,h);
+ x.fillStyle='#000';x.fillRect(0,0,480,480);
+ x.save();
+ const dx=ev==6?Math.sin(t*45)*4:0,dy=ev==3?Math.sin(t*22)*5:Math.sin(t*(ev==0?1.3:2.5))*4;
+ x.translate(240+dx,250+dy);x.rotate(rot);x.translate(-240,-250);
+ if(pet==0){
+  at(170,150,-flop,()=>poly('#565b61',135,150,150,75,215,120,165,185));at(310,150,flop,()=>poly('#565b61',345,150,330,75,265,120,315,185));
+  poly('#8b9097',150,135,330,135,350,300,240,360,130,300);
+  eyes(218,t);
+  for(const s of[-1,1])line('#e4e7ea',26,240+s*100,200,240+s*65,150,240+s*25,188);
+  at(240,265,sway,()=>poly('#e4e7ea',190,268,240,255,290,268,345,375,285,365,240,400,195,365,135,375));
+  oval('#14161a',240,270,32,23);line('#8b9097',5,240,292,240,310,240,330);
+ }else{
+  const K='#0c0d0f',W='#f1f0ee',G='#a9abb0',E=shown;
+  fhd+=([.14,0,-.08,-.12,.05,0,.04,.1][E]-fhd)*Math.min(1,h*6);
+  const ov=(cx,cy,rx,ry,r,f,lw=6)=>{x.beginPath();x.ellipse(cx,cy,rx,ry,r,0,7);if(f){x.fillStyle=f;x.fill()}if(lw){x.lineWidth=lw;x.strokeStyle=K;x.stroke()}};
+  const sh=(d,f,lw=6)=>{const q=new Path2D(d);x.fillStyle=f;x.fill(q);if(lw){x.lineWidth=lw;x.strokeStyle=K;x.lineJoin=x.lineCap='round';x.stroke(q)}};
+  ov(250,432,150,15,0,'#26282c',0);
+  x.save();x.translate(0,Math.sin(t*1.6)*2);
+  ov(352,318,84,98,.35,W,0);
+  x.save();x.beginPath();x.ellipse(352,318,84,98,.35,0,7);x.clip();ov(388,385,95,80,.35,G,0);x.restore();
+  ov(352,318,84,98,.35,null,6);x.restore();
+  sh('M165 310Q150 360 158 405Q148 420 180 420L272 420Q312 405 300 368Q296 318 250 292Z',W);
+  sh('M170 385Q185 370 198 392Q190 406 172 406Z',G,0);
+  line(K,5,192,378,197,400,190,418);line(K,5,234,385,238,402,232,418);
+  at(200,330,fhd,()=>{
+   at(190,215,flop,()=>{sh('M165 220Q172 150 202 100Q222 150 218 215Z',W);sh('M178 205Q184 160 203 128Q212 160 208 205Z',G,0)});
+   sh('M108 266Q108 248 138 244Q158 196 214 198Q268 204 276 252Q286 300 242 316Q190 326 152 302Q118 294 108 266Z',W);
+   sh('M168 312Q190 322 210 312Q196 340 172 336Z',G,0);
+   at(262,232,flop*1.1,()=>{sh('M238 228Q268 160 322 122Q316 192 282 252Z',W);sh('M255 222Q278 178 308 150Q300 195 278 232Z',G,0)});
+   sh('M262 290L246 300L262 302L250 318L274 304Z',W,4);
+   x.save();x.translate(178,262);x.scale(1,Math.max(.08,open));
+   if(E==0)line(K,6,-12,0,0,7,12,0);
+   else if(E==2||E==3||E==5)line(K,6,-13,6,0,-14,13,6);
+   else if(E==7)ov(0,0,8,6,0,K,0);
+   else if(E==4)ov(0,0,10,15,0,K,0);
+   else ov(0,0,7,11,0,K,0);
+   x.restore();
+   ov(112,262,8,6,0,'#b98f9a',3);
+   if(E==2||E==3)sh('M122 284Q140 306 160 288Q142 292 122 284Z','#3a2328',3);
+   else if(E==7)sh('M126 288Q134 314 150 292Z','#d98a95',3);
+   else line(K,4,122,284,140,292,158,284);
+  });
+ }
+ if(pet==0&&(ev==2||ev==3)){oval('#14161a',240,388,24,18);oval('#c9ccd1',240,393,14,12)}
+ x.restore();
+ if(ev==7){oval('#8fd0ff',372,170+(t*60)%70,10,17)}
+ x.font='600 34px system-ui';x.textAlign='center';x.fillStyle=ev==6?'#8fd0ff':ev==7?'#ff8a70':'#b9bec5';x.fillText(say[ev],240,448);
+ requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+
+return{ev:i=>ev=i,pet:i=>pet=i}})();
+const $=id=>document.getElementById(id);
+const M=[{n:'Turbo',u:'bar',a:0,b:1.5,d:2,t:6,k:'boost'},{n:'RPM',u:'rpm',a:0,b:7000,d:0,t:7,k:'rpm'},{n:'Refrigerante',u:'°C',a:40,b:130,d:0,t:9,k:'temp'},{n:'Velocidad',u:'km/h',a:0,b:240,d:0,t:6,k:'spd'}];
+const gx=$('gc').getContext('2d'),A0=Math.PI*.75,L=Math.PI*1.5;
+let live=false,demo=true,mode=0,petView=false,petKind=0,col=[235,238,242],V=0,baro=101,brakeUntil=0,hist=[];
+const D={rpm:0,spd:0,temp:0,boost:0};
+function st(t){$('st').textContent=t}
+function save(){try{localStorage.setItem('cfg',JSON.stringify({mode,petView,petKind,c:$('ci').value}))}catch{}}
+function applyView(){$('gc').style.display=petView?'none':'';$('pc').style.display=petView?'block':'none';$('bv').textContent=petView?'Ver medidor':'Ver mascota';$('bp').textContent=petKind?'Zorro':'Schnauzer';PET.pet(petKind)}
+function setCol(h){col=[1,3,5].map(i=>parseInt(h.substr(i,2),16))}
+try{const s=JSON.parse(localStorage.getItem('cfg')||'{}');mode=s.mode||0;petView=!!s.petView;petKind=s.petKind||0;if(s.c){$('ci').value=s.c}}catch{}
+setCol($('ci').value);applyView();
+$('ci').oninput=e=>{setCol(e.target.value);save()};
+$('bv').onclick=()=>{petView=!petView;applyView();save()};
+$('bp').onclick=()=>{petKind^=1;applyView();save()};
+$('gc').onclick=()=>{mode=(mode+1)%M.length;save()};
+$('bd').onclick=()=>{demo=!demo;$('bd').setAttribute('aria-pressed',demo);if(!live)st(demo?'Modo demostración':'Sin datos')};
+function arc(r,a,b,w,c){gx.beginPath();gx.arc(240,240,r,a,b);gx.lineWidth=w;gx.strokeStyle=c;gx.stroke()}
+function tx(s,y,f,c){gx.font=f;gx.fillStyle=c;gx.textAlign='center';gx.fillText(s,240,y)}
+const T0=performance.now();
+function draw(now){
+ const o=M[mode],T=(now-T0)/1000;
+ if(demo&&!live){D.rpm=Math.max(800,2600+2300*Math.sin(T*.5)*Math.cos(T*.21));D.boost=Math.max(0,(D.rpm-3200)/3200*1.15);D.spd=D.rpm/55;D.temp=Math.min(92,42+T*2.5)}
+ const raw=!live&&!demo?o.a:D[o.k],n=Math.min(1,Math.max(0,(raw-o.a)/(o.b-o.a)));
+ V+=(n-V)*.14;
+ const [r,g,b]=col,rgb=a=>`rgba(${r},${g},${b},${a})`;
+ gx.shadowBlur=0;gx.fillStyle='#000';gx.fillRect(0,0,480,480);
+ for(let i=0;i<60;i++){const p=i/60,a=A0+p*L,on=p<V;gx.shadowColor=rgb(1);gx.shadowBlur=on?10:0;arc(208,a,a+L/60-.018,22,on?rgb(.35+.65*(p/Math.max(V,.01))):'#1d1f22')}
+ gx.shadowBlur=0;
+ for(let i=0;i<=o.t;i++){const a=A0+i/o.t*L;arc(183,a-.006,a+.006,12,i/o.t<=V?rgb(1):'#555a60')}
+ const val=o.a+(o.b-o.a)*V;
+ tx(o.n,160,'500 30px system-ui','#9ba0a7');
+ gx.shadowColor=rgb(1);gx.shadowBlur=14;
+ tx(val.toFixed(o.d),282,`italic 300 ${o.b>999?108:124}px "Avenir Next Condensed","Roboto Condensed",system-ui`,'#f4f6f8');
+ gx.shadowBlur=0;tx(o.u,330,'400 30px system-ui','#9ba0a7');
+ requestAnimationFrame(draw)}
+requestAnimationFrame(draw);
+setInterval(()=>{
+ const now=performance.now();hist.push([now,D.spd]);while(hist.length&&now-hist[0][0]>1200)hist.shift();
+ const dv=hist.length>2?(D.spd-hist[0][1])/((now-hist[0][0])/1000):0;
+ if(dv<-9)brakeUntil=now+1500;
+ let e=0;
+ if(!live&&!demo)e=0;
+ else if(now<brakeUntil)e=4;
+ else if(D.temp>105)e=7;
+ else if(D.rpm>0&&D.temp<60)e=6;
+ else if(D.boost>.8)e=3;
+ else if(D.rpm>2600||dv>6)e=2;
+ else if(D.rpm>0)e=1;
+ PET.ev(e)},250);
+const SV=[0xfff0,0xffe0,0x18f0,'e7810a71-73ae-499d-8c15-faa9aef0c3f2','49535343-fe7d-4ae5-8fa9-9fafd205e455'];
+$('bc').onclick=async()=>{
+ if(!navigator.bluetooth){st('Este navegador no permite Bluetooth. Abre la página en Chrome para Android.');return}
+ try{
+  st('Elige tu adaptador…');
+  const dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:SV});
+  st('Conectando…');
+  dev.addEventListener('gattserverdisconnected',()=>{live=false;st('Desconectado del adaptador')});
+  const srv=await dev.gatt.connect();let nc,wc;
+  for(const s of await srv.getPrimaryServices())for(const ch of await s.getCharacteristics()){const p=ch.properties;if(p.notify&&!nc)nc=ch;if((p.write||p.writeWithoutResponse)&&!wc)wc=ch}
+  if(!nc||!wc)throw new Error('No encontré el canal de datos del adaptador (¿es Bluetooth 4.0/BLE?)');
+  await nc.startNotifications();let buf='',res=null;
+  nc.addEventListener('characteristicvaluechanged',e=>{buf+=new TextDecoder().decode(e.target.value);if(buf.includes('>')){const r=buf;buf='';if(res)res(r)}});
+  const send=(c,ms=4000)=>new Promise((ok,no)=>{const t=setTimeout(()=>{res=null;no(new Error('Sin respuesta a '+c))},ms);res=r=>{clearTimeout(t);ok(r.replace(/[\r\n>\s]/g,''))};const b=new TextEncoder().encode(c+'\r');(wc.properties.writeWithoutResponse?wc.writeValueWithoutResponse(b):wc.writeValue(b)).catch(no)});
+  try{navigator.wakeLock&&navigator.wakeLock.request('screen')}catch{}
+  for(const c of ['ATZ','ATE0','ATL0','ATS0','ATH0','ATSP0'])await send(c,6000);
+  st('Buscando protocolo del auto… (llave en contacto)');
+  const r0=await send('0100',15000);
+  if(!r0.includes('4100'))st('Respuesta del auto: '+r0);
+  try{const rb=await send('0133');const i=rb.indexOf('4133');if(i>=0)baro=parseInt(rb.substr(i+4,2),16)}catch{}
+  demo=false;$('bd').setAttribute('aria-pressed',false);
+  while(dev.gatt.connected){
+   for(const p of ['010C','010D','0105','010B']){
+    let r;try{r=await send(p)}catch(e){if(!dev.gatt.connected)break;continue}
+    const i=r.indexOf('41'+p.slice(2));
+    if(i<0){st(p+' → '+r);continue}
+    const h=r.slice(i+4),A=parseInt(h.substr(0,2),16),B=parseInt(h.substr(2,2),16);
+    if(p=='010C')D.rpm=(A*256+B)/4;
+    else if(p=='010D')D.spd=A;
+    else if(p=='0105')D.temp=A-40;
+    else D.boost=Math.max(0,(A-baro)/100);
+    if(!live){live=true;st('Conectado a '+(dev.name||'adaptador'))}
+   }}
+ }catch(e){st('Error: '+(e.message||e))}};
+</script>
