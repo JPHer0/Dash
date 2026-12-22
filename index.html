@@ -1,27 +1,22 @@
 <!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Tablero Ibiza FR</title>
-<meta name="claude:search" content="Tablero para auto que se conecta por Bluetooth a un adaptador ELM327. Muestra medidor circular de turbo, RPM, temperatura y velocidad, y una mascota que reacciona.">
-<style>
-:root{color-scheme:dark;box-sizing:border-box;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
-body{margin:0;background:#000;color:#cfd3d8;font:15px system-ui,sans-serif;display:grid;justify-items:center;gap:12px;padding:14px 10px}
-canvas{width:min(92vw,62vh,460px);aspect-ratio:1;border-radius:50%;background:#000}
-#pc{display:none}
-.r{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center}
-button{font:inherit;color:inherit;background:none;border:1px solid #666a;border-radius:20px;padding:8px 15px}
-button[aria-pressed=true]{background:#e8e9eb;color:#111}
-input[type=color]{width:42px;height:36px;border:1px solid #666a;border-radius:20px;background:none;padding:2px}
-#st{font-size:13px;color:#8d939b;text-align:center;max-width:90vw;min-height:1.3em}
-</style>
-<canvas id="gc" width="480" height="480" aria-label="Medidor"></canvas>
-<canvas id="pc" width="480" height="480" aria-label="Mascota"></canvas>
-<div id="st">Modo demostración</div>
-<div class="r"><button id="bc">Conectar OBD</button><button id="bd" aria-pressed="true">Demo</button><button id="bv">Ver mascota</button><button id="bp">Schnauzer</button><input id="ci" type="color" value="#ebeef2" aria-label="Color"></div>
+<title>Dash</title>
+<meta name="theme-color" content="#000000">
+<meta name="claude:search" content="Tablero sobrio para auto con adaptador ELM327 por Bluetooth. Un medidor circular grande de RPM, velocidad o temperatura y los otros dos como etiquetas laterales que rotan al tocar.">
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}canvas{display:block;width:100%;height:100%}</style>
+<canvas id="c" aria-label="Tablero"></canvas>
 <script>
-const PET=(()=>{
+const cv=document.getElementById('c'),g=cv.getContext('2d');
+const G=[{n:'RPM',u:'rpm',a:0,b:7000,t:7,cells:4,k:'rpm',lab:v=>v/1000},{n:'VELOCIDAD',u:'km/h',a:0,b:240,t:6,cells:3,k:'spd',lab:v=>v},{n:'REFRIGERANTE',u:'°C',a:40,b:130,t:9,cells:3,k:'temp',lab:v=>v}];
+const D={rpm:0,spd:0,temp:0},Vs=[0,0,0];
+let petView=false,hs=0,corner_=false,live=false,demo=false,busy=false,msg='Toca para conectar el OBD',order=[0,1,2],prevMain=0,prevSlot={},anim=1,W=0,H=0,cx=0,cy=0,R=0,land=true,fs=false;
+function size(){const d=devicePixelRatio||1;W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0);land=W>=H*1.1;
+ if(land){R=Math.min(H*.42,W*.3);cx=R+W*.06;cy=H/2}else{R=Math.min(W*.42,H*.3);cx=W/2;cy=H*.38}}
+addEventListener('resize',size);size();
+const PETD=(()=>{
 
-const x=pc.getContext('2d');let pet=0,ev=1;
+const x=g;let pet=0,ev=1;
 const E=['Apagado','Ralentí','Acelerando','Turbo','Frenazo','Curva','Motor frío','Muy caliente'];
 const say=['zzz','','¡vamos!','¡fuuum!','¡uy!','wiii','brrr','¡qué calor!'];
 function poly(col,...q){x.beginPath();x.moveTo(q[0],q[1]);for(let i=2;i<q.length;i+=2)x.lineTo(q[i],q[i+1]);x.closePath();x.fillStyle=x.strokeStyle=col;x.lineJoin='round';x.lineWidth=18;x.stroke();x.fill()}
@@ -89,91 +84,131 @@ function frame(ms){const t=ms/1000,h=Math.min((ms-last)/1000,.033);last=ms;
  x.restore();
  if(ev==7){oval('#8fd0ff',372,170+(t*60)%70,10,17)}
  x.font='600 34px system-ui';x.textAlign='center';x.fillStyle=ev==6?'#8fd0ff':ev==7?'#ff8a70':'#b9bec5';x.fillText(say[ev],240,448);
- requestAnimationFrame(frame)}
-requestAnimationFrame(frame);
+}
 
-return{ev:i=>ev=i,pet:i=>pet=i}})();
-const $=id=>document.getElementById(id);
-const M=[{n:'Turbo',u:'bar',a:0,b:1.5,d:2,t:6,k:'boost'},{n:'RPM',u:'rpm',a:0,b:7000,d:0,t:7,k:'rpm'},{n:'Refrigerante',u:'°C',a:40,b:130,d:0,t:9,k:'temp'},{n:'Velocidad',u:'km/h',a:0,b:240,d:0,t:6,k:'spd'}];
-const gx=$('gc').getContext('2d'),A0=Math.PI*.75,L=Math.PI*1.5;
-let live=false,demo=true,mode=0,petView=false,petKind=0,col=[235,238,242],V=0,baro=101,brakeUntil=0,hist=[];
-const D={rpm:0,spd:0,temp:0,boost:0};
-function st(t){$('st').textContent=t}
-function save(){try{localStorage.setItem('cfg',JSON.stringify({mode,petView,petKind,c:$('ci').value}))}catch{}}
-function applyView(){$('gc').style.display=petView?'none':'';$('pc').style.display=petView?'block':'none';$('bv').textContent=petView?'Ver medidor':'Ver mascota';$('bp').textContent=petKind?'Zorro':'Schnauzer';PET.pet(petKind)}
-function setCol(h){col=[1,3,5].map(i=>parseInt(h.substr(i,2),16))}
-try{const s=JSON.parse(localStorage.getItem('cfg')||'{}');mode=s.mode||0;petView=!!s.petView;petKind=s.petKind||0;if(s.c){$('ci').value=s.c}}catch{}
-setCol($('ci').value);applyView();
-$('ci').oninput=e=>{setCol(e.target.value);save()};
-$('bv').onclick=()=>{petView=!petView;applyView();save()};
-$('bp').onclick=()=>{petKind^=1;applyView();save()};
-$('gc').onclick=()=>{mode=(mode+1)%M.length;save()};
-$('bd').onclick=()=>{demo=!demo;$('bd').setAttribute('aria-pressed',demo);if(!live)st(demo?'Modo demostración':'Sin datos')};
-function arc(r,a,b,w,c){gx.beginPath();gx.arc(240,240,r,a,b);gx.lineWidth=w;gx.strokeStyle=c;gx.stroke()}
-function tx(s,y,f,c){gx.font=f;gx.fillStyle=c;gx.textAlign='center';gx.fillText(s,240,y)}
-const T0=performance.now();
-function draw(now){
- const o=M[mode],T=(now-T0)/1000;
- if(demo&&!live){D.rpm=Math.max(800,2600+2300*Math.sin(T*.5)*Math.cos(T*.21));D.boost=Math.max(0,(D.rpm-3200)/3200*1.15);D.spd=D.rpm/55;D.temp=Math.min(92,42+T*2.5)}
- const raw=!live&&!demo?o.a:D[o.k],n=Math.min(1,Math.max(0,(raw-o.a)/(o.b-o.a)));
- V+=(n-V)*.14;
- const [r,g,b]=col,rgb=a=>`rgba(${r},${g},${b},${a})`;
- gx.shadowBlur=0;gx.fillStyle='#000';gx.fillRect(0,0,480,480);
- for(let i=0;i<60;i++){const p=i/60,a=A0+p*L,on=p<V;gx.shadowColor=rgb(1);gx.shadowBlur=on?10:0;arc(208,a,a+L/60-.018,22,on?rgb(.35+.65*(p/Math.max(V,.01))):'#1d1f22')}
- gx.shadowBlur=0;
- for(let i=0;i<=o.t;i++){const a=A0+i/o.t*L;arc(183,a-.006,a+.006,12,i/o.t<=V?rgb(1):'#555a60')}
- const val=o.a+(o.b-o.a)*V;
- tx(o.n,160,'500 30px system-ui','#9ba0a7');
- gx.shadowColor=rgb(1);gx.shadowBlur=14;
- tx(val.toFixed(o.d),282,`italic 300 ${o.b>999?108:124}px "Avenir Next Condensed","Roboto Condensed",system-ui`,'#f4f6f8');
- gx.shadowBlur=0;tx(o.u,330,'400 30px system-ui','#9ba0a7');
- requestAnimationFrame(draw)}
-requestAnimationFrame(draw);
+return{draw:frame,ev:i=>ev=i}})();
+function txt(s,x,y,sz,col,al='center',w=300,it=false){g.font=`${it?'italic ':''}${w} ${sz}px ${it?'"Avenir Next Condensed","Roboto Condensed",':''}system-ui,sans-serif`;g.fillStyle=col;g.textAlign=al;g.fillText(s,x,y)}
+const ok=()=>live||demo;
+function fmt(i){return ok()?String(Math.round(D[G[i].k])):'--'}
+const SEG={0:'abcdef',1:'bc',2:'abdeg',3:'abcdg',4:'bcfg',5:'acdfg',6:'acdefg',7:'abc',8:'abcdefg',9:'abcdfg','-':'g'};
+const GL={A:[[0,5,0,0,3,0,3,5],[0,2.5,3,2.5]],C:[[3,0,0,0,0,5,3,5]],D:[[0,0,0,5,2,5,3,4,3,1,2,0,0,0]],E:[[3,0,0,0,0,5,3,5],[0,2.5,2.2,2.5]],F:[[3,0,0,0,0,5],[0,2.5,2.2,2.5]],G:[[3,0,0,0,0,5,3,5,3,2.5,1.5,2.5]],H:[[0,0,0,5],[3,0,3,5],[0,2.5,3,2.5]],I:[[0,0,3,0],[1.5,0,1.5,5],[0,5,3,5]],K:[[0,0,0,5],[3,0,0,2.5,3,5]],L:[[0,0,0,5,3,5]],M:[[0,5,0,0,1.5,2,3,0,3,5]],N:[[0,5,0,0,3,5,3,0]],O:[[0,0,3,0,3,5,0,5,0,0]],P:[[0,5,0,0,3,0,3,2.5,0,2.5]],R:[[0,5,0,0,3,0,3,2.5,0,2.5],[1.2,2.5,3,5]],T:[[0,0,3,0],[1.5,0,1.5,5]],V:[[0,0,1.5,5,3,0]],U:[[0,0,0,5,3,5,3,0]],'/':[[0,5,3,0]],'°':[[.5,0,2.5,0,2.5,1.6,.5,1.6,.5,0]]};
+function blk(s,x,y,h,col,al='center'){
+ const w=h*.62,adv=w+h*.3;let tw=-h*.3;for(const ch of s)tw+=ch==' '?h*.45:adv;
+ let px=al=='center'?x-tw/2:al=='right'?x-tw:x;
+ g.save();g.shadowBlur=0;g.strokeStyle=col;g.lineWidth=h*.13;g.lineCap='square';g.lineJoin='miter';
+ for(const ch of s){if(ch==' '){px+=h*.45;continue}
+  for(const st of GL[ch]||[]){g.beginPath();for(let i=0;i<st.length;i+=2){const X=px+st[i]*w/3+(h-st[i+1]*h/5)*.12,Y=y+st[i+1]*h/5;i?g.lineTo(X,Y):g.moveTo(X,Y)}g.stroke()}
+  px+=adv}
+ g.restore()}
+const segW=(h,n)=>n*h*.6875-h*.1275;
+function seg7(s,x,y,h,col,al,n){
+ const w=h*.56,t=h*.075,adv=w+t*1.7;n=n||s.length;const tw=n*adv-t*1.7;
+ const ox=al=='center'?x-tw/2:al=='right'?x-tw:x;
+ const hb=y0=>[[t*.4,y0+t/2],[t*1.2,y0],[w-t*1.2,y0],[w-t*.4,y0+t/2],[w-t*1.2,y0+t],[t*1.2,y0+t]];
+ const vb=(x0,y0,l)=>[[x0+t/2,y0],[x0+t,y0+t*.8],[x0+t,y0+l-t*.8],[x0+t/2,y0+l],[x0,y0+l-t*.8],[x0,y0+t*.8]];
+ const l=h/2-t*.9,P={a:hb(0),g:hb(h/2-t/2),d:hb(h-t),f:vb(0,t*.45,l),b:vb(w-t,t*.45,l),e:vb(0,h/2+t*.45,l),c:vb(w-t,h/2+t*.45,l)};
+ for(let k=0;k<n;k++){const ch=s[k-(n-s.length)],x0=ox+k*adv;
+  const draw=(keys,fill,blur)=>{g.fillStyle=fill;g.shadowColor=col;g.shadowBlur=blur;for(const key of keys){g.beginPath();P[key].forEach(([px,py],i)=>{const X=x0+px+(h-py)*.12,Y=y+py;i?g.lineTo(X,Y):g.moveTo(X,Y)});g.closePath();g.fill()}};
+  draw('abcdefg','rgba(255,255,255,.07)',0);
+  if(ch!==undefined&&SEG[ch])draw(SEG[ch],col,h*.12)}
+ g.shadowBlur=0}
+function gauge(i,al,sc){
+ const o=G[i],V=Vs[i],A0=Math.PI*.75,L=Math.PI*1.5,N=60;
+ g.save();g.globalAlpha=al;g.translate(cx,cy);g.scale(sc,sc);
+ for(let k=0;k<N;k++){const p=k/N,a=A0+p*L,on=p<V;
+  g.shadowColor='#fff';g.shadowBlur=on?R*.025:0;g.beginPath();g.arc(0,0,R*.86,a,a+L/N-.018);g.lineWidth=R*.095;
+  g.strokeStyle=on?`rgba(235,238,242,${.35+.65*p/Math.max(V,.01)})`:'#1b1d20';g.stroke()}
+ g.shadowBlur=0;
+ for(let k=0;k<=o.t;k++){const a=A0+k/o.t*L,c=Math.cos(a),s=Math.sin(a),hw=R*.02,ro=R*.9,ri=R*.822,on=k/o.t<=V+.001;
+  g.beginPath();g.moveTo(c*ri,s*ri);g.lineTo(c*ro-s*hw,s*ro+c*hw);g.lineTo(c*ro+s*hw,s*ro-c*hw);g.closePath();
+  g.fillStyle=on?'#000':'#5a5f66';g.globalAlpha=al*(on?.9:1);g.fill();g.globalAlpha=al}
+ g.shadowBlur=0;
+ blk(o.n,0,-R*.37,R*.1,'#9aa0a8');
+ seg7(fmt(i),0,-R*.17,R*.38,i==2&&ok()&&D.temp>105?'#ff9a85':'#f4f6f8','center',o.cells);
+ blk(o.u.toUpperCase(),0,R*.3,R*.085,'#9aa0a8');
+ g.restore()}
+function label(i,pos,al){
+ const o=G[i],col='#e4e6ea',gr='#9aa0a8';g.save();g.globalAlpha=al;
+ if(land){const x=cx+R+W*.08,y=cy-R*.42+pos*R*.84;
+  blk(o.n,x,y-R*.3,R*.085,gr,'left');seg7(fmt(i),x,y-R*.13,R*.28,col,'left',o.cells);
+  blk(o.u.toUpperCase(),x+segW(R*.28,o.cells)+R*.07,y+R*.07,R*.075,gr,'left')}
+ else{const x=W*(.27+pos*.46),y=H*.8;
+  blk(o.n,x,y-R*.3,R*.08,gr);seg7(fmt(i),x,y-R*.15,R*.24,col,'center',o.cells);blk(o.u.toUpperCase(),x,y+R*.13,R*.07,gr)}
+ g.restore()}
+const ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+let last=performance.now();
+function frame(now){
+ const dt=Math.min((now-last)/1000,.05);last=now;
+ if(demo&&!live){const T=now/1000;D.rpm=Math.max(800,2600+2300*Math.sin(T*.5)*Math.cos(T*.21));D.spd=D.rpm/55;D.temp=Math.min(92,42+T*2.5)}
+ for(let i=0;i<3;i++){const o=G[i],n=ok()?Math.min(1,Math.max(0,(D[o.k]-o.a)/(o.b-o.a))):0;Vs[i]+=(n-Vs[i])*(1-Math.exp(-dt*9))}
+ if(anim<1)anim=Math.min(1,anim+dt/.4);
+ const e=ease(anim);
+ g.fillStyle='#000';g.fillRect(0,0,W,H);
+ if(petView){const S=Math.min(W,H)*.98;g.save();g.translate(W/2,H/2);g.scale(S/480,S/480);g.translate(-240,-240);PETD.draw(now);g.restore()}
+ else{gauge(order[0],e,.96+.04*e);
+ if(anim<1)gauge(prevMain,1-e,1-.04*e);
+ order.slice(1).forEach((id,i)=>{const ps=prevSlot[id];label(id,ps===undefined?i:ps+(i-ps)*e,ps===undefined&&anim<1?e:1)})}
+ if(msg)txt(msg,W/2,H-Math.max(18,H*.05),Math.max(13,R*.085),'#6d737b');
+ corner(now);requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+function rotate(){prevMain=order[0];prevSlot={};order.slice(1).forEach((id,i)=>prevSlot[id]=i);order.push(order.shift());anim=0}
+let hist=[],brakeUntil=0;
 setInterval(()=>{
  const now=performance.now();hist.push([now,D.spd]);while(hist.length&&now-hist[0][0]>1200)hist.shift();
  const dv=hist.length>2?(D.spd-hist[0][1])/((now-hist[0][0])/1000):0;
  if(dv<-9)brakeUntil=now+1500;
  let e=0;
- if(!live&&!demo)e=0;
- else if(now<brakeUntil)e=4;
- else if(D.temp>105)e=7;
- else if(D.rpm>0&&D.temp<60)e=6;
- else if(D.boost>.8)e=3;
- else if(D.rpm>2600||dv>6)e=2;
- else if(D.rpm>0)e=1;
- PET.ev(e)},250);
+ if(!ok())e=0;else if(now<brakeUntil)e=4;else if(D.temp>105)e=7;else if(D.rpm>0&&D.temp<60)e=6;else if(D.rpm>2600||dv>6)e=2;else if(D.rpm>0)e=1;
+ PETD.ev(e)},250);
+function corner(now){
+ const x=W-36,y=36,p=hs&&corner_?Math.min(1,(now-hs)/700):0;
+ g.save();g.globalAlpha=.4;g.strokeStyle='#9aa0a8';g.fillStyle='#9aa0a8';g.lineWidth=2;
+ g.beginPath();g.arc(x,y,20,0,7);g.stroke();
+ if(!petView){g.beginPath();g.ellipse(x,y+4,6,5,0,0,7);g.fill();for(const [dx,dy] of [[-8,-3],[-3,-8],[3,-8],[8,-3]]){g.beginPath();g.ellipse(x+dx,y+dy,2.4,3,0,0,7);g.fill()}}
+ else{g.lineWidth=2.5;g.beginPath();g.arc(x,y+1,9,Math.PI*.75,Math.PI*2.25);g.stroke();g.beginPath();g.moveTo(x,y+1);g.lineTo(x+5,y-5);g.stroke()}
+ if(p>0){g.globalAlpha=.95;g.strokeStyle='#fff';g.lineWidth=3;g.beginPath();g.arc(x,y,20,-Math.PI/2,-Math.PI/2+p*Math.PI*2);g.stroke()}
+ g.restore()}
+let lp=0,hold=null;
+const rel=()=>{clearTimeout(hold);hs=0};
+addEventListener('pointerdown',e=>{corner_=e.clientX>W-72&&e.clientY<72;lp=0;hs=performance.now();
+ hold=setTimeout(()=>{lp=1;hs=0;if(corner_){petView=!petView}else if(!live){demo=!demo;msg=demo?'Demo · mantén presionado para salir':'Toca para conectar el OBD'}},corner_?700:800)});
+addEventListener('pointerup',rel);addEventListener('pointercancel',rel);
+addEventListener('contextmenu',e=>e.preventDefault());
+addEventListener('click',()=>{
+ if(lp){lp=0;return}
+ if(corner_){corner_=false;return}
+ if(!ok()&&!busy)connect();else if(ok()&&!petView)rotate();
+ if(!fs){fs=true;try{document.documentElement.requestFullscreen().then(()=>screen.orientation.lock('landscape')).catch(()=>{})}catch{}}});
 const SV=[0xfff0,0xffe0,0x18f0,'e7810a71-73ae-499d-8c15-faa9aef0c3f2','49535343-fe7d-4ae5-8fa9-9fafd205e455'];
-$('bc').onclick=async()=>{
- if(!navigator.bluetooth){st('Este navegador no permite Bluetooth. Abre la página en Chrome para Android.');return}
+async function connect(){
+ if(!navigator.bluetooth){msg='Abre esta página en Chrome para Android';return}
+ busy=true;
  try{
-  st('Elige tu adaptador…');
+  msg='Elige tu adaptador…';
   const dev=await navigator.bluetooth.requestDevice({acceptAllDevices:true,optionalServices:SV});
-  st('Conectando…');
-  dev.addEventListener('gattserverdisconnected',()=>{live=false;st('Desconectado del adaptador')});
+  msg='Conectando…';
+  dev.addEventListener('gattserverdisconnected',()=>{live=false;msg='Desconectado · toca para reconectar'});
   const srv=await dev.gatt.connect();let nc,wc;
   for(const s of await srv.getPrimaryServices())for(const ch of await s.getCharacteristics()){const p=ch.properties;if(p.notify&&!nc)nc=ch;if((p.write||p.writeWithoutResponse)&&!wc)wc=ch}
-  if(!nc||!wc)throw new Error('No encontré el canal de datos del adaptador (¿es Bluetooth 4.0/BLE?)');
+  if(!nc||!wc)throw new Error('No encontré el canal del adaptador (¿es Bluetooth 4.0?)');
   await nc.startNotifications();let buf='',res=null;
   nc.addEventListener('characteristicvaluechanged',e=>{buf+=new TextDecoder().decode(e.target.value);if(buf.includes('>')){const r=buf;buf='';if(res)res(r)}});
   const send=(c,ms=4000)=>new Promise((ok,no)=>{const t=setTimeout(()=>{res=null;no(new Error('Sin respuesta a '+c))},ms);res=r=>{clearTimeout(t);ok(r.replace(/[\r\n>\s]/g,''))};const b=new TextEncoder().encode(c+'\r');(wc.properties.writeWithoutResponse?wc.writeValueWithoutResponse(b):wc.writeValue(b)).catch(no)});
   try{navigator.wakeLock&&navigator.wakeLock.request('screen')}catch{}
   for(const c of ['ATZ','ATE0','ATL0','ATS0','ATH0','ATSP0'])await send(c,6000);
-  st('Buscando protocolo del auto… (llave en contacto)');
+  msg='Buscando protocolo del auto… (llave en contacto)';
   const r0=await send('0100',15000);
-  if(!r0.includes('4100'))st('Respuesta del auto: '+r0);
-  try{const rb=await send('0133');const i=rb.indexOf('4133');if(i>=0)baro=parseInt(rb.substr(i+4,2),16)}catch{}
-  demo=false;$('bd').setAttribute('aria-pressed',false);
+  if(!r0.includes('4100'))msg='Respuesta del auto: '+r0;
+  demo=false;
   while(dev.gatt.connected){
-   for(const p of ['010C','010D','0105','010B']){
+   for(const p of ['010C','010D','0105']){
     let r;try{r=await send(p)}catch(e){if(!dev.gatt.connected)break;continue}
     const i=r.indexOf('41'+p.slice(2));
-    if(i<0){st(p+' → '+r);continue}
+    if(i<0){msg=p+' → '+r;continue}
     const h=r.slice(i+4),A=parseInt(h.substr(0,2),16),B=parseInt(h.substr(2,2),16);
-    if(p=='010C')D.rpm=(A*256+B)/4;
-    else if(p=='010D')D.spd=A;
-    else if(p=='0105')D.temp=A-40;
-    else D.boost=Math.max(0,(A-baro)/100);
-    if(!live){live=true;st('Conectado a '+(dev.name||'adaptador'))}
+    if(p=='010C')D.rpm=(A*256+B)/4;else if(p=='010D')D.spd=A;else D.temp=A-40;
+    if(!live){live=true;msg=''}
    }}
- }catch(e){st('Error: '+(e.message||e))}};
+ }catch(e){msg='Error: '+(e.message||e)}
+ busy=false};
 </script>
