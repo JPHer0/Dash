@@ -140,7 +140,7 @@ let last=performance.now();
 function frame(now){
  const dt=Math.min((now-last)/1000,.05);last=now;
  if(demo&&!live){const T=now/1000;D.rpm=Math.max(800,2600+2300*Math.sin(T*.5)*Math.cos(T*.21));D.spd=D.rpm/55;D.temp=Math.min(92,42+T*2.5)}
- for(let i=0;i<3;i++){const o=G[i],n=ok()?Math.min(1,Math.max(0,(D[o.k]-o.a)/(o.b-o.a))):0;Vs[i]+=(n-Vs[i])*(1-Math.exp(-dt*9))}
+ for(let i=0;i<3;i++){const o=G[i],n=ok()?Math.min(1,Math.max(0,(D[o.k]-o.a)/(o.b-o.a))):0;Vs[i]+=(n-Vs[i])*(1-Math.exp(-dt*14))}
  if(anim<1)anim=Math.min(1,anim+dt/.4);
  const e=ease(anim);
  g.fillStyle='#000';g.fillRect(0,0,W,H);
@@ -195,14 +195,17 @@ async function connect(){
   nc.addEventListener('characteristicvaluechanged',e=>{buf+=new TextDecoder().decode(e.target.value);if(buf.includes('>')){const r=buf;buf='';if(res)res(r)}});
   const send=(c,ms=4000)=>new Promise((ok,no)=>{const t=setTimeout(()=>{res=null;no(new Error('Sin respuesta a '+c))},ms);res=r=>{clearTimeout(t);ok(r.replace(/[\r\n>\s]/g,''))};const b=new TextEncoder().encode(c+'\r');(wc.properties.writeWithoutResponse?wc.writeValueWithoutResponse(b):wc.writeValue(b)).catch(no)});
   try{navigator.wakeLock&&navigator.wakeLock.request('screen')}catch{}
-  for(const c of ['ATZ','ATE0','ATL0','ATS0','ATH0','ATSP0'])await send(c,6000);
+  for(const c of ['ATZ','ATE0','ATL0','ATS0','ATH0','ATAT2','ATSP0'])await send(c,6000);
   msg='Buscando protocolo del auto… (llave en contacto)';
   const r0=await send('0100',15000);
   if(!r0.includes('4100'))msg='Respuesta del auto: '+r0;
   demo=false;
+  let sfx='',n=0;
+  try{const t=await send('010C1',2500);if(t.includes('410C'))sfx='1'}catch{}
   while(dev.gatt.connected){
-   for(const p of ['010C','010D','0105']){
-    let r;try{r=await send(p)}catch(e){if(!dev.gatt.connected)break;continue}
+   const list=['010C','010D'];if(n++%8==0)list.push('0105');
+   for(const p of list){
+    let r;try{r=await send(p+sfx)}catch(e){if(!dev.gatt.connected)break;continue}
     const i=r.indexOf('41'+p.slice(2));
     if(i<0){msg=p+' → '+r;continue}
     const h=r.slice(i+4),A=parseInt(h.substr(0,2),16),B=parseInt(h.substr(2,2),16);
