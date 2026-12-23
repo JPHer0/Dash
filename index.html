@@ -10,7 +10,7 @@
 const cv=document.getElementById('c'),g=cv.getContext('2d');
 const G=[{n:'RPM',u:'rpm',a:0,b:7000,t:7,cells:4,k:'rpm',lab:v=>v/1000},{n:'VELOCIDAD',u:'km/h',a:0,b:240,t:6,cells:3,k:'spd',lab:v=>v},{n:'REFRIGERANTE',u:'°C',a:40,b:130,t:9,cells:3,k:'temp',lab:v=>v}];
 const D={rpm:0,spd:0,temp:0},Vs=[0,0,0];
-let petView=false,hs=0,corner_=false,live=false,demo=false,busy=false,msg='Toca para conectar el OBD',order=[0,1,2],prevMain=0,prevSlot={},anim=1,W=0,H=0,cx=0,cy=0,R=0,land=true,fs=false;
+let latS=0,fwdS=0,dvG=0,senOk=0,petView=false,hs=0,corner_=false,live=false,demo=false,busy=false,msg='Toca para conectar el OBD',order=[0,1,2],prevMain=0,prevSlot={},anim=1,W=0,H=0,cx=0,cy=0,R=0,land=true,fs=false;
 function size(){const d=devicePixelRatio||1;W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0);land=W>=H*1.1;
  if(land){R=Math.min(H*.42,W*.3);cx=R+W*.06;cy=H/2}else{R=Math.min(W*.42,H*.3);cx=W/2;cy=H*.38}}
 addEventListener('resize',size);size();
@@ -33,9 +33,10 @@ function eyes(y,t){const ev=shown;x.save();x.translate(0,y);x.scale(1,Math.max(.
  else{const r=ev==4?25:17;oval('#111',X,y,r,r*1.15)}}x.restore()}
 function frame(ms){const t=ms/1000,h=Math.min((ms-last)/1000,.033);last=ms;
  if(shown!=ev){open-=h*9;if(open<=0){open=0;shown=ev}}else open=Math.min(1,open+h*6);
- rot+=((ev==5?Math.sin(t*2.5)*.22:0)-rot)*Math.min(1,h*6);
+ const sen=performance.now()-senOk<1000,lt=Math.sign(latS)*Math.max(0,Math.abs(latS)-.5);
+ rot+=((sen?Math.max(-.3,Math.min(.3,lt*.06)):ev==5?Math.sin(t*2.5)*.22:0)-rot)*Math.min(1,h*8);
  wag+=h*[.6,2.5,8,13,1,6,20,1.2][ev];
- const flop=spring(ear,[.22,0,-.08,-.14,-.2,0,.1,.2][ev]+Math.sin(wag*1.3)*(ev==2||ev==3?.12:.03)-rot*.5,120,6,h);
+ const flop=spring(ear,[.22,0,-.08,-.14,-.2,0,.1,.2][ev]+Math.sin(wag*1.3)*(ev==2||ev==3?.12:.03)-rot*.5+fwdS*.025,120,6,h);
  const sway=spring(beard,-rot*.6+(ev==3?Math.sin(t*14)*.09:Math.sin(t*2)*.025),60,4,h);
  x.fillStyle='#000';x.fillRect(0,0,480,480);
  x.save();
@@ -175,9 +176,9 @@ let hist=[],brakeUntil=0;
 setInterval(()=>{
  const now=performance.now();hist.push([now,D.spd]);while(hist.length&&now-hist[0][0]>1200)hist.shift();
  const dv=hist.length>2?(D.spd-hist[0][1])/((now-hist[0][0])/1000):0;
- if(dv<-9)brakeUntil=now+1500;
+ dvG=dv;if(dv<-9||fwdS<-3.2)brakeUntil=now+1500;
  let e=0;
- if(!ok())e=0;else if(now<brakeUntil)e=4;else if(D.temp>105)e=7;else if(D.rpm>0&&D.temp<60)e=6;else if(D.rpm>2600||dv>6)e=2;else if(D.rpm>0)e=1;
+ if(!ok())e=0;else if(now<brakeUntil)e=4;else if(now-senOk<1000&&Math.abs(latS)>2.2)e=5;else if(D.temp>105)e=7;else if(D.rpm>0&&D.temp<60)e=6;else if(D.rpm>2600||dv>6)e=2;else if(D.rpm>0)e=1;
  PETD.ev(e)},250);
 function corner(now){
  const x=W-36,y=36,p=hs&&corner_?Math.min(1,(now-hs)/700):0;
@@ -187,6 +188,20 @@ function corner(now){
  else{g.lineWidth=2.5;g.beginPath();g.arc(x,y+1,9,Math.PI*.75,Math.PI*2.25);g.stroke();g.beginPath();g.moveTo(x,y+1);g.lineTo(x+5,y-5);g.stroke()}
  if(p>0){g.globalAlpha=.95;g.strokeStyle='#fff';g.lineWidth=3;g.beginPath();g.arc(x,y,20,-Math.PI/2,-Math.PI/2+p*Math.PI*2);g.stroke()}
  g.restore()}
+let Gs=null,Fv=[0,0,0];
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],cr=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],nz=a=>{const m=Math.hypot(a[0],a[1],a[2])||1;return[a[0]/m,a[1]/m,a[2]/m]};
+addEventListener('devicemotion',e=>{
+ const q=e.accelerationIncludingGravity;if(!q||q.x==null)return;
+ senOk=performance.now();const a=[q.x,q.y,q.z];
+ if(!Gs)Gs=a.slice();
+ let k=.004;
+ if(live){k=D.spd<2?.05:0;if(k&&dot(nz(a),nz(Gs))<.97){Fv=[0,0,0];Gs=a.slice()}}
+ if(k)for(let i=0;i<3;i++)Gs[i]+=(a[i]-Gs[i])*k;
+ const u=nz(Gs),lin=[a[0]-Gs[0],a[1]-Gs[1],a[2]-Gs[2]],d=dot(lin,u),hz=[lin[0]-u[0]*d,lin[1]-u[1]*d,lin[2]-u[2]*d];
+ if(live&&D.spd>2&&Math.abs(dvG)>4){const sg=Math.sign(dvG);for(let i=0;i<3;i++)Fv[i]+=sg*hz[i]*.02;const m=Math.hypot(Fv[0],Fv[1],Fv[2]);if(m>5)Fv=Fv.map(v=>v*5/m)}
+ let lat=0,fw=0;
+ if(Math.hypot(Fv[0],Fv[1],Fv[2])>.3){const f=nz(Fv);fw=dot(hz,f);lat=dot(hz,cr(u,f))}
+ latS+=(lat-latS)*.12;fwdS+=(fw-fwdS)*.12});
 let lp=0,hold=null;
 const rel=()=>{clearTimeout(hold);hs=0};
 addEventListener('pointerdown',e=>{corner_=e.clientX>W-72&&e.clientY<72;lp=0;hs=performance.now();
