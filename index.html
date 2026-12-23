@@ -10,9 +10,9 @@
 const cv=document.getElementById('c'),g=cv.getContext('2d');
 const G=[{n:'RPM',u:'rpm',a:0,b:7000,t:7,cells:4,k:'rpm',lab:v=>v/1000},{n:'VELOCIDAD',u:'km/h',a:0,b:240,t:6,cells:3,k:'spd',lab:v=>v},{n:'REFRIGERANTE',u:'°C',a:40,b:130,t:9,cells:3,k:'temp',lab:v=>v}];
 const D={rpm:0,spd:0,temp:0},Vs=[0,0,0];
-let latS=0,fwdS=0,dvG=0,senOk=0,petView=false,hs=0,corner_=false,live=false,demo=false,busy=false,msg='Toca para conectar el OBD',order=[0,1,2],prevMain=0,prevSlot={},anim=1,W=0,H=0,cx=0,cy=0,R=0,land=true,fs=false;
+let shiftMode=0,cornL_=false,latS=0,fwdS=0,dvG=0,senOk=0,petView=false,hs=0,corner_=false,live=false,demo=false,busy=false,msg='Toca para conectar el OBD',order=[0,1,2],prevMain=0,prevSlot={},anim=1,W=0,H=0,cx=0,cy=0,R=0,land=true,fs=false;
 function size(){const d=devicePixelRatio||1;W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;g.setTransform(d,0,0,d,0,0);land=W>=H*1.1;
- if(land){R=Math.min(H*.42,W*.3);cx=R+W*.06;cy=H/2}else{R=Math.min(W*.42,H*.3);cx=W/2;cy=H*.38}}
+ if(land){R=Math.min(H*.5,W*.3);const Wc=R*2.82+W*.05;cx=(W-Wc)/2+R*.91;cy=H/2}else{R=Math.min(W*.42,H*.3);cx=W/2;cy=H*.38}}
 addEventListener('resize',size);size();
 const PETD=(()=>{
 
@@ -149,7 +149,7 @@ function gauge(i,al,sc){
  g.restore()}
 function label(i,pos,al){
  const o=G[i],col='#e4e6ea',gr='#9aa0a8';g.save();g.globalAlpha=al;
- if(land){const x=cx+R+W*.08,y=cy-R*.42+pos*R*.84;
+ if(land){const x=cx+R*.91+W*.05,y=cy-R*.42+pos*R*.84;
   blk(o.n,x,y-R*.3,R*.085,gr,'left');seg7(fmt(i),x,y-R*.13,R*.28,col,'left',o.cells);
   blk(o.u.toUpperCase(),x+segW(R*.28,o.cells)+R*.07,y+R*.07,R*.075,gr,'left')}
  else{const x=W*(.27+pos*.46),y=H*.8;
@@ -180,7 +180,14 @@ setInterval(()=>{
  let e=0;
  if(!ok())e=0;else if(now<brakeUntil)e=4;else if(now-senOk<1000&&Math.abs(latS)>2.2)e=5;else if(D.temp>105)e=7;else if(D.rpm>0&&D.temp<60)e=6;else if(D.rpm>2600||dv>6)e=2;else if(D.rpm>0)e=1;
  PETD.ev(e)},250);
+const SM=[{n:'ECO',g:[2000,2200]},{n:'NORMAL',g:[2500,3000]},{n:'FR',g:[4500,5200]}];
+try{shiftMode=(+localStorage.getItem('sm'))%3||0}catch{}
+function shiftLight(){
+ const m=SM[shiftMode],rp=D.rpm,on=ok()&&rp>1100,c=on?(rp<m.g[0]?'#3d8bff':rp<=m.g[1]?'#3ddc6a':'#ff4338'):'#2b2e33';
+ g.save();g.fillStyle=c;g.shadowColor=c;g.shadowBlur=on?20:0;g.beginPath();g.arc(46,36,11,0,7);g.fill();g.restore();
+ blk(m.n,66,29,14,'#8d939b','left')}
 function corner(now){
+ shiftLight();
  const x=W-36,y=36,p=hs&&corner_?Math.min(1,(now-hs)/700):0;
  g.save();g.globalAlpha=.4;g.strokeStyle='#9aa0a8';g.fillStyle='#9aa0a8';g.lineWidth=2;
  g.beginPath();g.arc(x,y,20,0,7);g.stroke();
@@ -204,12 +211,13 @@ addEventListener('devicemotion',e=>{
  latS+=(lat-latS)*.12;fwdS+=(fw-fwdS)*.12});
 let lp=0,hold=null;
 const rel=()=>{clearTimeout(hold);hs=0};
-addEventListener('pointerdown',e=>{corner_=e.clientX>W-72&&e.clientY<72;lp=0;hs=performance.now();
+addEventListener('pointerdown',e=>{corner_=e.clientX>W-72&&e.clientY<72;cornL_=e.clientX<110&&e.clientY<72;lp=0;hs=performance.now();if(cornL_)return;
  hold=setTimeout(()=>{lp=1;hs=0;if(corner_){petView=!petView}else if(!live){demo=!demo;msg=demo?'Demo · mantén presionado para salir':'Toca para conectar el OBD'}},corner_?700:800)});
 addEventListener('pointerup',rel);addEventListener('pointercancel',rel);
 addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('click',()=>{
  if(lp){lp=0;return}
+ if(cornL_){cornL_=false;shiftMode=(shiftMode+1)%3;try{localStorage.setItem('sm',shiftMode)}catch{}return}
  if(corner_){corner_=false;return}
  if(!ok()&&!busy)connect();else if(ok()&&!petView)rotate();
  if(!fs){fs=true;try{document.documentElement.requestFullscreen().then(()=>screen.orientation.lock('landscape')).catch(()=>{})}catch{}}});
